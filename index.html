@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<title>Mini Heroes Browser</title>
+<style>
+  body { margin:0; background:#222; color:#fff; font-family:sans-serif; }
+  canvas { display:block; margin:0 auto; background:#444; }
+  #info { text-align:center; margin-top:5px; }
+</style>
+</head>
+<body>
+
+<canvas id="game" width="640" height="480"></canvas>
+<div id="info">WASD - ruch | Spacja - atak w bitwie</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const TILE = 48;
+const MAP_W = 10;
+const MAP_H = 10;
+
+// ================= MAPA ŚWIATA =================
+let worldMap = [];
+for(let y=0;y<MAP_H;y++){
+    worldMap[y] = [];
+    for(let x=0;x<MAP_W;x++) worldMap[y][x]='.';
+}
+// dodaj miasto w 2,2 i wroga w 7,7
+worldMap[2][2]='C';
+worldMap[7][7]='E';
+
+let player = {x:0,y:0,army:[{name:'Pikinier',attack:3,defense:2,hp:10,quantity:10,initiative:5,speed:3,range:1}]};
+let enemy = {x:7,y:7,army:[{name:'Szkielet',attack:2,defense:1,hp:8,quantity:12,initiative:4,speed:3,range:1}]};
+
+let state = 'WORLD'; // WORLD / BATTLE
+let battleStacks = [];
+let turn = 0;
+
+// ================= BITWA =================
+function startBattle(){
+    battleStacks = [
+        {unit:player.army[0],x:1,y:2,player:true},
+        {unit:enemy.army[0],x:8,y:2,player:false}
+    ];
+    turn = 0;
+    state='BATTLE';
+}
+
+function dist(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y);}
+function canShoot(a,d){return a.unit.range>1 && dist(a,d)<=a.unit.range;}
+
+function attack(a,d){
+    let dmg = a.unit.attack*a.unit.quantity;
+    let killed = Math.floor(dmg/d.unit.hp);
+    d.unit.quantity -= killed;
+    if(d.unit.quantity<0)d.unit.quantity=0;
+    // kontratak
+    if(d.unit.range===1 && dist(a,d)===1 && d.unit.quantity>0){
+        let counter = Math.floor(d.unit.attack*d.unit.quantity/2);
+        a.unit.quantity -= Math.floor(counter/a.unit.hp);
+        if(a.unit.quantity<0)a.unit.quantity=0;
+    }
+}
+
+function moveTowards(a,d){
+    if(a.x<d.x)a.x++;
+    else if(a.x>d.x)a.x--;
+    if(a.y<d.y)a.y++;
+    else if(a.y>d.y)a.y--;
+}
+
+function aiTurn(){
+    let a = battleStacks[turn];
+    let d = battleStacks[0];
+    if(canShoot(a,d)) attack(a,d);
+    else if(dist(a,d)<=1) attack(a,d);
+    else moveTowards(a,d);
+}
+
+function nextTurn(){ turn=(turn+1)%battleStacks.length; }
+
+// ================= RYSOWANIE =================
+function drawWorld(){
+    for(let y=0;y<MAP_H;y++){
+        for(let x=0;x<MAP_W;x++){
+            if(worldMap[y][x]==='.') ctx.fillStyle='#666';
+            if(worldMap[y][x]==='C') ctx.fillStyle='blue';
+            if(worldMap[y][x]==='E') ctx.fillStyle='red';
+            ctx.fillRect(x*TILE,y*TILE,TILE-2,TILE-2);
+        }
+    }
+    ctx.fillStyle='cyan';
+    ctx.fillRect(player.x*TILE,player.y*TILE,TILE-2,TILE-2);
+}
+
+function drawBattle(){
+    for(let y=0;y<6;y++){
+        for(let x=0;x<10;x++){
+            ctx.fillStyle='#555';
+            ctx.fillRect(x*64,y*64,62,62);
+        }
+    }
+    battleStacks.forEach(s=>{
+        ctx.fillStyle = s.player?'blue':'red';
+        ctx.beginPath();
+        ctx.arc(s.x*64+32,s.y*64+32,20,0,Math.PI*2);
+        ctx.fill();
+    });
+}
+
+// ================= PĘTLA =================
+function loop(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    if(state==='WORLD') drawWorld();
+    else drawBattle();
+    requestAnimationFrame(loop);
+}
+loop();
+
+// ================= STEROWANIE =================
+document.addEventListener('keydown',e=>{
+    if(state==='WORLD'){
+        if(e.key==='w'&&player.y>0)player.y--;
+        if(e.key==='s'&&player.y<MAP_H-1)player.y++;
+        if(e.key==='a'&&player.x>0)player.x--;
+        if(e.key==='d'&&player.x<MAP_W-1)player.x++;
+        if(worldMap[player.y][player.x]==='E') startBattle();
+    } else if(state==='BATTLE'){
+        let s = battleStacks[turn];
+        if(s.player && e.key===' '){
+            let d = battleStacks.find(x=>!x.player);
+            if(canShoot(s,d)||dist(s,d)<=1) attack(s,d);
+            else moveTowards(s,d);
+            nextTurn();
+            // AI
+            let a = battleStacks[turn];
+            if(!a.player) aiTurn();
+            nextTurn();
+        }
+    }
+});
+</script>
+
+</body>
+</html>
